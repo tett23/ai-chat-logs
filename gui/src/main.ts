@@ -45,7 +45,8 @@ const categorySelect = h("select", { class: "w-full rounded border border-gray-3
   h("option", { attrs: { value: "all" } }, ["すべて"]),
 ]);
 const list = h("ul", { class: "flex-1 overflow-y-auto divide-y divide-gray-100" });
-const view = h("section", { class: "flex-1 overflow-y-auto p-4" });
+const view = h("section", { class: "min-h-0 flex-1 overflow-y-auto p-4" });
+const conversationPane = h("section", { class: "flex min-h-0 min-w-0 flex-1 flex-col" }, [view]);
 // docs/adr/0010: kept on the browse screen, away from the setup buttons of the admin screen.
 const scanButton = h(
   "button",
@@ -69,7 +70,7 @@ const browse = h("main", { class: "flex min-h-0 flex-1" }, [
     ]),
     list,
   ]),
-  view,
+  conversationPane,
 ]);
 const admin = h("main", { class: "hidden min-h-0 flex-1 overflow-y-auto p-4" });
 
@@ -103,9 +104,14 @@ const errorText = (error: api.StoreError): string => {
   }
 };
 
+const showViewStatus = (text: string, className = "text-gray-500"): void => {
+  statusBox.remove();
+  clear(view, h("p", { class: className }, [text]));
+};
+
 const showError = (e: unknown): void => {
   const text = typeof e === "object" && e !== null && "kind" in e ? errorText(e as api.StoreError) : String(e);
-  clear(view, h("p", { class: "text-red-700" }, [text]));
+  showViewStatus(text, "text-red-700");
 };
 
 // Conversation view
@@ -336,13 +342,11 @@ const pageStatus = (): HTMLElement =>
     (() => { const count = view.querySelectorAll("article[hidden]").length; return count > 0 ? `（読み込み済みの非表示 ${count} 件）` : ""; })(),
     conversation.loadingUp || conversation.loadingDown ? "（読み込み中…）" : "",
   ]);
-// docs/adr/0024: the sticky header is held 16px down inside the padding of the view, so the messages
-// start 16px lower to stay clear of it at the top.
-const messagesBox = h("div", { class: "pt-4" });
+const messagesBox = h("div");
 const statusText = h("div");
 const contextBar = h("div", { class: "flex flex-wrap items-center gap-2 text-xs text-gray-500" });
 // docs/adr/0026: the whole session as Markdown, written by chat-log export.
-const exportStatus = h("p", { class: "whitespace-pre-wrap break-all text-xs text-gray-500 empty:hidden" });
+const exportStatus = h("p", { class: "max-h-32 overflow-y-auto whitespace-pre-wrap break-all text-xs text-gray-500 empty:hidden" });
 const exportButton = h(
   "button",
   { class: PULLDOWN_ITEM, attrs: { type: "button", disabled: "" } },
@@ -408,12 +412,13 @@ const copySessionButton = copyButton("セッションをコピー", async () =>
 copySessionButton.className = PULLDOWN_ITEM;
 copySessionButton.disabled = true;
 
-const statusBox = h("div", { class: "sticky top-0 z-10 -mt-4 bg-white/90 py-1" }, [
-  h("div", { class: "flex items-center justify-between gap-4 whitespace-nowrap" }, [
+// docs/adr/0050: the header takes its own space above the message scroll area.
+const statusBox = h("header", { class: "relative z-10 shrink-0 border-b border-gray-200 bg-white px-4 py-1" }, [
+  h("div", { class: "flex flex-wrap items-center justify-between gap-x-4 gap-y-1" }, [
     h("span", { class: "text-xs font-medium text-gray-600", attrs: { id: "conversation-provider" } }),
     statusText,
     // docs/adr/0046
-    h("div", { class: "flex items-center gap-2" }, [
+    h("div", { class: "ml-auto flex flex-wrap items-center gap-2" }, [
       pulldown(h("summary", { class: PULLDOWN_SUMMARY }, ["操作 ▾"]), [copySessionIdButton, copySessionButton, exportButton]),
       shownMenu,
     ]),
@@ -428,7 +433,7 @@ const renderContext = (meta: api.SessionSummary | null, generation: number): voi
   const category = meta?.category;
   const labels: Record<string, string> = { subagent: "サブエージェント", internal: "内部処理" };
   // docs/adr/0040: the metadata of the session, in two rows above the conversation.
-  const titleRow = h("div", { class: "w-full truncate font-medium text-gray-700" }, [meta?.title ?? conversation.title ?? conversation.sessionId ?? ""]);
+  const titleRow = h("div", { class: "line-clamp-3 w-full wrap-anywhere font-medium text-gray-700" }, [meta?.title ?? conversation.title ?? conversation.sessionId ?? ""]);
   clear(contextBar, titleRow, ...[
     meta ? h("span", {}, [providerLabel(meta.provider)]) : null,
     meta ? h("span", { class: "select-text break-all font-mono" }, [meta.session_id]) : null,
@@ -544,7 +549,7 @@ const openSession = async (
   conversation.loadingUp = false;
   conversation.loadingDown = false;
   const generation = conversation.generation;
-  clear(view, h("p", { class: "text-gray-500" }, ["読み込み中…"]));
+  showViewStatus("読み込み中…");
   try {
     const meta = await api.getSessionSummary(provider, sessionId);
     if (generation !== conversation.generation) return;
@@ -560,13 +565,14 @@ const openSession = async (
     const page = stale && wanted ? await loadRange(wanted) : firstPage;
     if (generation !== conversation.generation) return;
     if (!wanted || !page || page.total === 0) {
-      clear(view, h("p", { class: "text-gray-500" }, ["メッセージがありません"]));
+      showViewStatus("メッセージがありません");
       return;
     }
     conversation.range = { from: wanted.from, to: Math.min(wanted.to, page.total) };
     conversation.total = page.total;
     clear(messagesBox, ...nodes(page.messages));
-    clear(view, statusBox, messagesBox);
+    conversationPane.prepend(statusBox);
+    clear(view, messagesBox);
     refreshStatus();
     const found = uuid
       ? view.querySelector<HTMLElement>(`[data-uuid="${CSS.escape(uuid)}"]`)
@@ -753,7 +759,7 @@ const start = async (): Promise<void> => {
   await loadProjects();
   showInbox();
   // docs/adr/0025
-  clear(view, h("p", { class: "text-gray-500" }, [`データベース: ${s.path ?? ""}${s.size === null ? "" : `（${formatSize(s.size)}）`}`]));
+  showViewStatus(`データベース: ${s.path ?? ""}${s.size === null ? "" : `（${formatSize(s.size)}）`}`);
   resetList();
 };
 
