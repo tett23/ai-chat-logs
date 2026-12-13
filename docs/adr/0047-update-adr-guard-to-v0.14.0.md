@@ -1,6 +1,6 @@
 # ADR 0047: adr-guard を v0.14.0 に更新する
 
-Status: proposed
+Status: accepted-pending
 
 ## 文脈
 
