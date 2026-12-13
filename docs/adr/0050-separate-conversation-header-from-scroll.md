@@ -1,6 +1,6 @@
 # ADR 0050: 会話のヘッダーと本文のスクロール領域を分ける
 
-Status: proposed
+Status: accepted-pending
 
 ## 文脈
 

@@ -1,6 +1,6 @@
 # ADR 0024: GUI の会話の欄の範囲の表示の余白と、ブロックの種類を隠すメニュー
 
-Status: superseded [{"part":"2. ブロックの種類を隠すメニュー: 置き場所と並べ方","by":["docs/adr/0046-gui-header-pulldown-menus.md"]}]
+Status: superseded [{"part":"2. ブロックの種類を隠すメニュー: 置き場所と並べ方","by":["docs/adr/0046-gui-header-pulldown-menus.md"]},{"part":"1. 範囲の表示の下の余白","by":["docs/adr/0050-separate-conversation-header-from-scroll.md"]}]
 
 ## 文脈
 
