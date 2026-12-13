@@ -4,7 +4,8 @@ import { detectChange } from "./change.ts";
 import { rebuildCodexPresentation } from "./codex-presentation.ts";
 import { publishedSize } from "./codex-store.ts";
 import { extractFields } from "./extract.ts";
-import { isFileKind, isLineKind, type LineKind } from "./kinds.ts";
+import { readGeminiFile, updateGeminiSnapshot } from "./gemini-import.ts";
+import { isFileKind, isGeminiKind, isLineKind, type LineKind } from "./kinds.ts";
 import { splitCompleteLines } from "./lines.ts";
 import { takePayloadsAfter } from "./payloads.ts";
 import { indexTextsAfter, maxRecordRowid, rebuildSessions, sessionsAfter, sessionsOfFile } from "./summaries.ts";
@@ -144,21 +145,24 @@ const importLines = (db: Database, kind: LineKind, path: string, now: string, ch
     .immediate();
 
 // docs/adr/0001: store the whole file content-addressed; a new version only when the content is new for the path.
-const importFile = (db: Database, kind: string, path: string, now: string): number =>
+const importFile = (db: Database, kind: string, path: string, now: string): { records: number; blobs: number } =>
   db
     .transaction(() => {
-      const { size, mtimeMs } = statSync(path);
-      const content = readFileSync(path);
+      const gemini = isGeminiKind(kind);
+      const { content, size, mtimeMs } = gemini
+        ? readGeminiFile(path)
+        : { ...statSync(path), content: readFileSync(path) };
       const hash = sha256(content);
       const source = latestSource(db, path) ?? insertSource(db, kind, path, 0, now);
       const added = db.query("INSERT OR IGNORE INTO blobs (sha256, size, content) VALUES (?, ?, ?)").run(hash, content.length, content).changes;
       const versionAdded = db
         .query("INSERT OR IGNORE INTO file_versions (source_id, sha256, first_seen_at) VALUES (?, ?, ?)")
         .run(source.id, hash, now).changes;
-      if (versionAdded > 0) rebuildSessions(db, sessionsOfFile(kind, content));
+      const records = gemini ? updateGeminiSnapshot(db, kind, path, source.id, hash, content, now) : 0;
+      if (versionAdded > 0 && !gemini) rebuildSessions(db, sessionsOfFile(kind, content));
       db.query("UPDATE sources SET size = ?, mtime_ms = ? WHERE id = ?").run(size, Math.trunc(mtimeMs), source.id);
       markSeen(db, path, now);
-      return added;
+      return { records, blobs: added };
     })
     .immediate();
 
@@ -175,7 +179,7 @@ type Outcome = { records: number; blobs: number } | { error: ImportError };
 const importOne = (db: Database, { kind, path }: SourceEntry, now: string, chunkBytes: number): Outcome => {
   try {
     if (isLineKind(kind)) return { records: importLines(db, kind, path, now, chunkBytes), blobs: 0 };
-    if (isFileKind(kind)) return { records: 0, blobs: importFile(db, kind, path, now) };
+    if (isFileKind(kind)) return importFile(db, kind, path, now);
     return { error: { path, message: `unknown kind: ${kind}` } };
   } catch (e) {
     return { error: { path, message: errorMessage(e) } };

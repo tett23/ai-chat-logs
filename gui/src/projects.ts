@@ -8,6 +8,8 @@ const LABELS: Record<string, string> = {
   "claude-cowork": "Cowork",
   "claude-ai": "claude.ai",
   codex: "Codex",
+  "gemini-cli": "Gemini CLI",
+  antigravity: "Antigravity App",
 };
 
 export const providerLabel = (provider: string): string => LABELS[provider] ?? provider;

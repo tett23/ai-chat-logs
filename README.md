@@ -1,8 +1,8 @@
 # ai-chat-logs
 
 AI のチャット履歴を SQLite に書き出し、定期的に保存するためのツール群。
-Claude Code（デスクトップアプリの Code タブを含む）、claude.ai、Cowork、Codex を区別して保存する。
-Claude Code、Cowork、Codex はローカルログから、claude.ai は公式のエクスポートから取り込む。
+Claude Code（デスクトップアプリの Code タブを含む）、claude.ai、Cowork、Codex、Gemini CLI、Antigravity App を区別して保存する。
+claude.ai の会話は公式のエクスポートから取り込む。ほかの提供元の会話はローカルのログから取り込む。
 
 Claude Code は、既定で30日を過ぎたセッションの履歴を削除する。
 このツールは、手元の履歴（`~/.claude/projects` の JSONL など）を差分で SQLite に取り込み、元のファイルが消えても取り込み済みの行を残す。
@@ -60,7 +60,7 @@ claude.ai（Web とデスクトップアプリのチャット）の会話は手�
 bin/install
 ```
 
-- 入るもの：`claude-log-sources`、`chat-log-import`、`claude-ai-export-convert`、`claude-ai-export-scan`、`chat-log`（それぞれ 70MB ほど）、`codex-log-convert`、`codex-log-sources`、`codex-store-dedupe` と、それらで取り込む `ai-chat-logs-sync`。`bun` が無い環境でも動く。
+- 入るもの：`claude-log-sources`、`chat-log-import`、`claude-ai-export-convert`、`claude-ai-export-scan`、`chat-log`（それぞれ 70MB ほど）、`codex-log-convert`、`codex-log-sources`、`codex-store-dedupe`、`gemini-log-sources` と、それらで取り込む `ai-chat-logs-sync`。`bun` が無い環境でも動く。
 - リポジトリの場所を埋めこむ。`.env` は、埋めこんだリポジトリのものを読む。実行したディレクトリの `.env` は読まない。
 - pm2 の定期実行と GUI の取り込みは、これまでどおりリポジトリの `bin/sync` を使う。インストールしたコマンドには依存しない。
 
@@ -70,6 +70,12 @@ bin/install
 - スキーマ 6（[ADR 0031](docs/adr/0031-store-large-strings-as-compressed-payloads.md)）へは、最初の取り込みで、いまある行をすべて変換する（84.5 万行で約40秒）。更新手順は以下のスキーマ別の説明を参照。ファイルを縮めるには、[データベースを縮める](#データベースを縮める)。
 - `bin/install` でコマンドを入れている場合は、`bin/install` を実行しなおす。リポジトリを動かした場合も同じ。
 - `ecosystem.config.cjs` が変わったときは、`pm2 delete ai-chat-logs-sync`、`pm2 start ecosystem.config.cjs --only ai-chat-logs-sync`、`pm2 save` で登録しなおす。
+
+### スキーマ 9 へ更新するとき
+
+スキーマ 9 は Gemini CLI と Antigravity App の会話の保存に対応する。
+定期取り込みと GUI を終了し、SQLite の `.backup` でバックアップを取ってから、新しい `bin/sync` で取り込む。
+取り込みが終わったら、GUI または `chat-log` で会話と検索を確認して定期取り込みを再開する。[ADR 0049](docs/adr/0049-import-gemini-and-antigravity.md)
 
 ### スキーマ 8 へ更新するとき
 
@@ -172,6 +178,23 @@ pm2 save
 - 圧縮の直前の取り込みは止められないが、保存用ディレクトリのロックで重ならない。ロックを5秒待っても取れなければ止まるので、もう一度実行する。
 - 実行の前に、データベースと保存用ディレクトリのバックアップを取っておくとよい。
 
+## Gemini CLI と Antigravity App のログを保存する
+
+Gemini CLI のメイン会話と Antigravity App の会話は、`bin/sync`、GUI の同期、pm2 の定期取り込みで保存する。
+Gemini CLI は `~/.gemini/tmp/<プロジェクト>/chats/` に保存された JSON と JSONL を読む。
+Antigravity App は `~/.gemini/antigravity/brain/<会話ID>/.system_generated/logs/` の会話ログを読む。[ADR 0049](docs/adr/0049-import-gemini-and-antigravity.md)
+
+次のコマンドで取り込んだ会話の一覧を表示できる。GUI ではそれぞれの提供元を選んで、閲覧と検索ができる。
+
+```sh
+bin/sync
+chat-log sessions --provider gemini-cli
+chat-log sessions --provider antigravity
+```
+
+入力を別の場所に置いている場合は、`AI_CHAT_LOGS_GEMINI_CLI_DIR` または `AI_CHAT_LOGS_ANTIGRAVITY_DIR` を指定する。
+同じ入力を再取り込みしても会話は増えない。元のファイルが消えても、取り込み済みの会話はデータベースに残る。
+
 ## コンテキスト圧縮の直前に取り込む
 
 `bin/install` を実行すると、`ai-chat-logs-precompact` がインストールされる。このコマンドを `PreCompact` フックに登録すると、手動の `/compact` と自動圧縮の直前に、その会話の書き込み済みの行を取り込む。取り込んだ発言はすぐに `chat-log search` で検索できる（[ADR 0038](docs/adr/0038-save-logs-before-compaction.md)）。
@@ -256,6 +279,8 @@ pm2 のデーモンは、再起動やログアウトで止まる。
 | `AI_CHAT_LOGS_CODEX_CRON` | Codex 専用の収集時刻 | `30 * * * *` |
 | `AI_CHAT_LOGS_CODEX_DIR` | Codex のローカルログを読むディレクトリ | `~/.codex` |
 | `AI_CHAT_LOGS_CODEX_STORE` | Codex の原本と変換結果の保存用ディレクトリ | `${XDG_DATA_HOME:-~/.local/share}/ai-chat-logs/codex` |
+| `AI_CHAT_LOGS_GEMINI_CLI_DIR` | Gemini CLI の入力ディレクトリ | `${GEMINI_CLI_HOME:-$HOME}/.gemini` |
+| `AI_CHAT_LOGS_ANTIGRAVITY_DIR` | Antigravity App の入力ディレクトリ | `~/.gemini/antigravity` |
 | `AI_CHAT_LOGS_CONFIG` | 読む設定ファイルのパス | `${XDG_CONFIG_HOME:-~/.config}/ai-chat-logs/config.env` |
 
 これらは、リポジトリのルートの `.env` と、設定ファイル（GUI の管理画面が書く）にも書ける。値は、環境変数、`.env`、設定ファイル、既定の順に決まる（[ADR 0007](docs/adr/0007-settings-and-setup-screen.md)）。書式はどちらも同じ。

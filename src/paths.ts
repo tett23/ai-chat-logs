@@ -26,3 +26,7 @@ export const claudeAiInbox = (env: Env): string => env.AI_CHAT_LOGS_CLAUDE_AI_IN
 export const codexDir = (env: Env): string => env.AI_CHAT_LOGS_CODEX_DIR || join(home(env), ".codex");
 export const codexStore = (env: Env): string => env.AI_CHAT_LOGS_CODEX_STORE || join(dataHome(env), "ai-chat-logs/codex");
 
+
+// docs/adr/0049: Gemini CLI and Antigravity App use different roots.
+export const geminiCliDir = (env: Env): string => env.AI_CHAT_LOGS_GEMINI_CLI_DIR || join(env.GEMINI_CLI_HOME || home(env), ".gemini");
+export const antigravityDir = (env: Env): string => env.AI_CHAT_LOGS_ANTIGRAVITY_DIR || join(home(env), ".gemini/antigravity");

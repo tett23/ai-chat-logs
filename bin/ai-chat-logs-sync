@@ -12,6 +12,7 @@ status=0
 # Collect the whole list first so that a failed listing never marks sources as missing.
 claude_sources=$("$dir/claude-log-sources")
 codex_sources=$("$dir/codex-log-sources")
-printf '%s\n%s\n' "$claude_sources" "$codex_sources" | "$dir/chat-log-import" --mark-missing "$@" || status=1
+gemini_sources=$("$dir/gemini-log-sources")
+printf '%s\n%s\n%s\n' "$claude_sources" "$codex_sources" "$gemini_sources" | "$dir/chat-log-import" --mark-missing "$@" || status=1
 
 exit "$status"

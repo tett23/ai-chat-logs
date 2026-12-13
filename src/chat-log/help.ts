@@ -1,7 +1,7 @@
 // docs/adr/0011: help written so that an AI agent can use chat-log from it alone.
 
 export const COMMON = `共通のオプション:
-  --provider <名前>     提供元で絞る（claude-code、claude-cowork、claude-ai、codex）
+  --provider <名前>     提供元で絞る（claude-code、claude-cowork、claude-ai、codex、gemini-cli、antigravity）
   --cwd <ディレクトリ>   セッションの cwd が、そのディレクトリか、その下のものに絞る（相対パスは絶対パスにする）
                         既定で絞るのは context だけ。sessions、search、show は絞らないので、
                         いまのプロジェクトに絞るには --cwd . を付ける
@@ -150,8 +150,8 @@ export const TERMS = `用語:
         パス、generation、行番号の順で最初の1つだけを使い、ほかは会話・検索・件数から除く。
         動詞の「写す」と同じ形なので、検索ではほかの語を足すか --exclude 写して などで絞るとよい。
   メッセージの番号: セッションの中の通し番号（1始まり、時刻の順。写しは数えない）。
-  セッションID: セッションの ID（Claude は UUID、Codex はスレッドの ID）。sessions --json などの session_id。
-  メッセージID: メッセージの ID（Claude は UUID、Codex は64文字の16進）。search --json と show --json の uuid。
+  セッションID: セッションの ID（履歴を書いたアプリが付けた ID）。sessions --json などの session_id。
+  メッセージID: メッセージの ID（Claude と Gemini CLI はログの ID、Codex と Antigravity App は64文字の16進）。search --json と show --json の uuid。
                 Codex の「元ID」（original_id）とは別の値。`;
 
 // docs/adr/0042: one line per subcommand in the overview; the details are in each subcommand's help.
@@ -169,7 +169,7 @@ const LIST = Object.keys(HELP).map((k) => `  ${k}  ${" ".repeat(width - k.length
 // docs/adr/0042: a subcommand's help is its section, the common options and the terms.
 export const subcommandHelp = (name: string): string => `${HELP[name]}\n\n${COMMON}\n\n${TERMS}\n`;
 
-export const MAIN_HELP = `chat-log: Claude と Codex の会話の履歴を引く、読み取り専用の CLI。
+export const MAIN_HELP = `chat-log: Claude、Codex、Gemini CLI、Antigravity App の会話の履歴を引く、読み取り専用の CLI。
 AI のエージェントが、過去の経緯や決定を思い出して文脈を戻すために使う。
 
 利用者からIDを渡されたとき（利用者が GUI でコピーしたもの）:
