@@ -375,7 +375,7 @@ ChatGPT のエクスポートは未対応である。
 
 ## 開発
 
-クローン後、gitのhookを有効化する。コミット済みのADRの変更は [adr-guard](https://github.com/tett23/adr-guard) で拒否する。ただし、ステータスの行とリンクだけの変更は許可する（[ADR 0009](docs/adr/0009-update-adr-guard-to-v0-8-2.md)、[ADR 0012](docs/adr/0012-update-adr-guard-to-v0-8-3.md)、[ADR 0028](docs/adr/0028-update-adr-guard-to-v0-10-0.md)、[ADR 0039](docs/adr/0039-update-adr-guard-to-v0-13-1.md)）。
+adr-guard v0.14.0 をインストールし、クローン後に git の hook を有効化する（[ADR 0047](docs/adr/0047-update-adr-guard-to-v0.14.0.md)）。コミット済みのADRの変更は [adr-guard](https://github.com/tett23/adr-guard) で拒否する。ただし、ステータスの行とリンクだけの変更は許可する（[ADR 0009](docs/adr/0009-update-adr-guard-to-v0-8-2.md)、[ADR 0012](docs/adr/0012-update-adr-guard-to-v0-8-3.md)、[ADR 0028](docs/adr/0028-update-adr-guard-to-v0-10-0.md)、[ADR 0039](docs/adr/0039-update-adr-guard-to-v0-13-1.md)）。
 
 ```sh
 git config core.hooksPath .githooks
