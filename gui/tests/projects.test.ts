@@ -46,3 +46,13 @@ test("I2 lists Codex projects by cwd and keeps missing cwd selectable", () => {
     { label: "Codex / /other（4）", filter: { provider: "codex", cwd: "/other" } },
   ]);
 });
+
+test("ADR 0049 A1: both Gemini providers have selectable labels", () => {
+  expect(projectOptions([
+    { provider: "gemini-cli", cwd: "/work", session_count: 2 },
+    { provider: "antigravity", cwd: null, session_count: 3 },
+  ])).toEqual([
+    { label: "Gemini CLI（2）", filter: { provider: "gemini-cli", cwd: null } },
+    { label: "Antigravity App（3）", filter: { provider: "antigravity", cwd: null } },
+  ]);
+});

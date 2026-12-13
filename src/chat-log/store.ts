@@ -256,7 +256,7 @@ export const messageIds = (db: Database, prefix: string, provider?: string, sess
        FROM records r JOIN sources s ON s.id = r.source_id
        WHERE r.uuid >= ? AND r.uuid < ? AND substr(r.uuid, 1, ?) = ?
          AND r.type IN ('user', 'assistant') AND r.session_id IS NOT NULL
-         AND s.kind IN ('claude-code/transcript', 'claude-cowork/transcript', 'claude-ai/conversation', 'codex/conversation')
+         AND s.kind IN ('claude-code/transcript', 'claude-cowork/transcript', 'claude-ai/conversation', 'codex/conversation', 'gemini-cli/session', 'antigravity/transcript')
          AND (? IS NULL OR s.provider = ?) AND (? IS NULL OR r.session_id = ?)
        ORDER BY s.provider, r.session_id, r.uuid`,
     )

@@ -5,7 +5,7 @@ import { Database } from "bun:sqlite";
 import { join } from "node:path";
 import { classifyCodexSource, codexDisplayTitle, encryptedBlockIndexes } from "../src/codex-presentation.ts";
 import { convertCodexLines } from "../src/codex.ts";
-import { openDatabase } from "../src/db.ts";
+import { openDatabase, SCHEMA_VERSION } from "../src/db.ts";
 import { importSources } from "../src/import.ts";
 import { jsonl, tempDir, writeFile } from "./helpers.ts";
 
@@ -91,7 +91,7 @@ describe("Codex presentation", () => {
     const before = ["records", "record_texts", "session_summaries"].map((table) => JSON.stringify(legacy.query(`SELECT * FROM ${table}`).all()));
     legacy.close();
     const db = openDatabase(path);
-    expect(db.query<{ user_version: number }, []>("PRAGMA user_version").get()?.user_version).toBe(8);
+    expect(db.query<{ user_version: number }, []>("PRAGMA user_version").get()?.user_version).toBe(SCHEMA_VERSION);
     expect(["records", "record_texts", "session_summaries"].map((table) => JSON.stringify(db.query(`SELECT * FROM ${table}`).all()))).toEqual(before);
     expect(importSources(db, [], {}).errors).toEqual([]);
     expect(db.query<{ category: string; display_title: string }, []>("SELECT category,display_title FROM codex_session_presentation WHERE session_id='s'").get())

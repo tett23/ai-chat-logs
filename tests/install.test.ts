@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { isolatedEnv, jsonl, repoRoot, tempDir, writeFile } from "./helpers.ts";
 
 // docs/adr/0008
-const NAMES = ["claude-log-sources", "codex-log-convert", "codex-log-sources", "codex-store-dedupe", "chat-log-import", "claude-ai-export-convert", "claude-ai-export-scan", "chat-log", "ai-chat-logs-precompact", "ai-chat-logs-sync", "ai-chat-logs-codex-sync"];
+const NAMES = ["claude-log-sources", "codex-log-convert", "codex-log-sources", "gemini-log-sources", "codex-store-dedupe", "chat-log-import", "claude-ai-export-convert", "claude-ai-export-scan", "chat-log", "ai-chat-logs-precompact", "ai-chat-logs-sync", "ai-chat-logs-codex-sync"];
 const prefix = join(tempDir(), "bin");
 const builtRepo = tempDir();
 const install = () =>
@@ -97,6 +97,24 @@ describe("bin/install", () => {
     expect(result.exitCode).toBe(0);
     expect(new Database(dbPath, { readonly: true }).query("SELECT count(*) c FROM records").get()).toEqual({ c: 1 });
   });
+
+  test("ADR 0049 A1: installed sync imports Gemini CLI and Antigravity without Bun on PATH", () => {
+    const home = tempDir();
+    const dbPath = join(home, "out.sqlite");
+    const appId = "bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
+    const time = "2026-12-13T00:00:00.000Z";
+    writeFile(join(home, ".gemini/tmp/p/chats/session-test.jsonl"), jsonl(
+      { sessionId: "gemini-test", projectHash: "project" },
+      { id: "gemini-message", type: "user", content: "Gemini install fixture", timestamp: time },
+    ));
+    writeFile(join(home, ".gemini/antigravity/brain", appId, ".system_generated/logs/transcript.jsonl"), jsonl(
+      { step_index: 0, type: "USER_INPUT", content: "Antigravity install fixture", created_at: time },
+    ));
+    const env = { PATH: `${prefix}:/usr/bin:/bin`, HOME: home, AI_CHAT_LOGS_DB: dbPath };
+    expect(run("ai-chat-logs-sync", env).exitCode).toBe(0);
+    expect(run("chat-log", env, undefined, ["search", "install fixture", "--provider", "gemini-cli"]).stdout.toString()).toContain("gemini-cli");
+    expect(run("chat-log", env, undefined, ["export", appId, "--provider", "antigravity"]).stdout.toString()).toContain("Antigravity install fixture");
+  }, 30_000);
 
   test("H1 H3 installed Codex sync runs without Bun or Claude scanner", () => {
     const home = tempDir(), dbPath = join(home, "out.sqlite");

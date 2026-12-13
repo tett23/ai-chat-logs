@@ -8,7 +8,14 @@ export const LINE_KINDS = [
   "codex/rollout",
   "codex/conversation",
 ] as const;
-export const FILE_KINDS = ["claude-code/file", "claude-desktop/session", "claude-cowork/file", "claude-cowork/session", "claude-ai/export"] as const;
+const GEMINI_FILE_KINDS = ["gemini-cli/session", "antigravity/transcript"] as const;
+export type GeminiKind = (typeof GEMINI_FILE_KINDS)[number];
+export const isGeminiKind = (kind: string): kind is GeminiKind => (GEMINI_FILE_KINDS as readonly string[]).includes(kind);
+
+export const FILE_KINDS = [
+  "claude-code/file", "claude-desktop/session", "claude-cowork/file", "claude-cowork/session", "claude-ai/export",
+  ...GEMINI_FILE_KINDS,
+] as const;
 
 export type LineKind = (typeof LINE_KINDS)[number];
 export type FileKind = (typeof FILE_KINDS)[number];

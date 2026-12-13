@@ -16,6 +16,7 @@ ai-chat-logs の現行の仕様をまとめる。
 | `claude-ai-export-scan`（`src/cli/claude-ai-export-scan.ts`） | なし | 受け取り用のディレクトリの新しい claude.ai のエクスポートを変換し、出力先を1行ずつ書く（[ADR 0010](adr/0010-scan-downloads-for-claude-ai-exports.md)） |
 | `codex-log-convert`（`src/cli/codex-log-convert.ts`） | 設定したログディレクトリ | Codex の原本と変換 JSONL を保存先に保存するか追記する |
 | `codex-log-sources`（`src/cli/codex-log-sources.ts`） | 設定した保存用ディレクトリ | Codex の `<種類><タブ><絶対パス>` を列挙する。manifest の壊れた保存先は列挙せず、標準エラー出力に書き、終了コードは変えない（ほかの保存先は列挙する） |
+| `gemini-log-sources`（`src/cli/gemini-log-sources.ts`） | なし | Gemini CLI と Antigravity App の `<種類><タブ><絶対パス>` をパス順に列挙する（[ADR 0049](adr/0049-import-gemini-and-antigravity.md)） |
 | `codex-store-dedupe`（`src/cli/codex-store-dedupe.ts`） | `--dry-run`（省略可） | いまある Codex のスナップショット（下の「Codex の原本と変換」）の重複を一度だけ除く（下の「Codex の重複の整理」） |
 | `bin/sync` | なし | claude.ai のスキャン、Codex の変換、全提供元の列挙、取り込みを行う。列挙に失敗したら取り込まず、スキャンや変換の部分失敗では残りを取り込み、最後に1を返す |
 
@@ -23,9 +24,9 @@ ai-chat-logs の現行の仕様をまとめる。
 
 ### 種類と提供元
 
-種類の名前は `<提供元>/<種類>`。提供元は履歴を書くツールの名前で、いまは `claude-code`、`claude-desktop`、`claude-cowork`、`claude-ai`、`codex`（[ADR 0006](adr/0006-import-cowork-and-claude-ai-chats.md)、[ADR 0034](adr/0034-import-codex-rollouts.md)）。
-列挙は提供元ごとのコマンド（`claude-log-sources`、`codex-log-sources`）、取り込みは提供元に依存しない `chat-log-import` が行う。
-提供元を足すときは、列挙のコマンド、`src/kinds.ts` の種類、行ごとの種類の抽出の関数（`src/extract.ts`）、本文、ツール、会話の各ビューの対象を追加する。表は変えない。
+種類の名前は `<提供元>/<種類>`。提供元は履歴を書くツールの名前で、いまは `claude-code`、`claude-desktop`、`claude-cowork`、`claude-ai`、`codex`、`gemini-cli`、`antigravity`。 [ADR 0006](adr/0006-import-cowork-and-claude-ai-chats.md)・[ADR 0034](adr/0034-import-codex-rollouts.md)・[ADR 0049](adr/0049-import-gemini-and-antigravity.md)
+列挙は提供元ごとのコマンド（`claude-log-sources`、`codex-log-sources`、`gemini-log-sources`）が行う。
+`chat-log-import` は列挙された取り込み対象を種類ごとの規則で処理する。
 
 ### 取り込む対象
 
@@ -64,6 +65,33 @@ ai-chat-logs の現行の仕様をまとめる。
 - 未知の型と暗号化は警告として原本に残す。壊れた JSONや先頭の会話 ID の欠落は変換の終了コード1とし、正常な独立入力は続ける。末尾の未完行は次回に回す。
 - 同じ入力は再利用する。伸びたログは、伸びた分だけを同じ保存先に追記する。書きかえられた元のファイルは、新しい保存先に全体を保存する。保存先の自動の削除はしない。
 
+### Gemini CLI と Antigravity App の会話
+
+`gemini-log-sources` はローカルに保存された Gemini CLI のメイン会話と Antigravity App の会話のファイルを列挙する。
+列挙はシンボリックリンクをたどらない。無いディレクトリは空として扱う。
+読み取り権限などのエラーがあれば、全体同期は `--mark-missing` の前に終了する。[ADR 0049](adr/0049-import-gemini-and-antigravity.md)
+
+| 種類 | 入力ディレクトリ | 対象 |
+|---|---|---|
+| `gemini-cli/session` | `AI_CHAT_LOGS_GEMINI_CLI_DIR`。既定は `${GEMINI_CLI_HOME:-$HOME}/.gemini` | `tmp/<プロジェクト>/chats/` 直下の `session-*.json` と `session-*.jsonl` |
+| `antigravity/transcript` | `AI_CHAT_LOGS_ANTIGRAVITY_DIR`。既定は `~/.gemini/antigravity` | `brain/<会話ID>/.system_generated/logs/` の `transcript_full.jsonl` または `transcript.jsonl` |
+
+Gemini CLI の JSONL は行順に適用する。同じメッセージ ID の行は内容を置き換え、元の位置を保つ。
+`$set.messages` はメッセージ列を置き換える。`$rewindTo` は指定 ID から末尾までを除き、指定 ID が無ければ列を空にする。
+旧形式の JSON には `messages` がある。同じ `sessionId` の会話は、一度でも読み取りに成功した JSONL を優先する。
+同じ形式に候補が複数あれば、`lastUpdated` が最新のものを表示する。同値の場合や有効な日時が無い場合はパス順で先のものを選ぶ。
+プロジェクトの `.project_root` に絶対パスが一行で書かれていれば、会話の `cwd` に使う。
+
+Antigravity App では `brain` 直下の UUID を会話 ID とする。
+取り込み済みの全文版があればそれを表示し、全文版が無ければ通常版を表示する。
+`USER_INPUT` と `PLANNER_RESPONSE` が表示対象で、会話 ID、`step_index`、`type`、`created_at` の組を SHA-256 でハッシュしてメッセージ ID にする。`cwd` は未設定とする。
+
+ファイルの原本は `blobs` と `file_versions` に保存する。
+会話表示と検索索引は、原本の保存と同じトランザクションで更新する。
+更新中のファイルや壊れた入力はエラーとして報告し、最後に取り込めた会話を保持する。
+元のファイルを削除しても取り込んだ会話を保持する。
+表示の順序はメッセージの時刻順とし、同じ時刻のメッセージは入力の順序を使う。
+
 ### 行ごとの取り込み
 
 - 前回までに取り込んだバイト数（`consumed_bytes`）より後ろを読み、最後の改行までの行を取り込む。最後の改行より後ろは書きかけとして次回に回す。
@@ -87,13 +115,13 @@ ai-chat-logs の現行の仕様をまとめる。
 
 ### 消えたファイル
 
-`--mark-missing` を付けると、標準入力に無い取り込み済みのパスの `sources.missing_since` に時刻を入れる。行は消さない。再び取り込むと NULL に戻る。取り込み済みの行を消すのは、`codex-store-dedupe` だけである（下の「Codex の重複の整理」）。
+`--mark-missing` を付けると、標準入力に無い取り込み済みのパスの `sources.missing_since` に時刻を入れる。行は消さない。再び取り込むと NULL に戻る。Codex の重複を整理するときは `codex-store-dedupe` を使う（下の「Codex の重複の整理」）。
 
 ### データベース
 
 - 場所：`--db`、`AI_CHAT_LOGS_DB`、`${XDG_DATA_HOME:-~/.local/share}/ai-chat-logs/logs.sqlite` の順（環境変数は `.env` から読んだものを含む）。
 - 権限 `0600` で作る。`journal_mode=WAL`、`busy_timeout=10000`。
-- スキーマは `schema/NNNN-<名前>.sql` を順に当てる。当てた数を `PRAGMA user_version` に持つ（現在は7）。
+- スキーマは `schema/NNNN-<名前>.sql` を順に当てる。当てた数を `PRAGMA user_version` に持つ（現在は9）。
 
 | 表・ビュー | 中身 |
 |---|---|
@@ -102,6 +130,7 @@ ai-chat-logs の現行の仕様をまとめる。
 | `payloads` | `raw` から抜き出した大きな文字列（ペイロード）。リテラルの SHA-256、バイト数、`encoding`（`zstd` か `base64`）、中身（[ADR 0031](adr/0031-store-large-strings-as-compressed-payloads.md)） |
 | `blobs` | ファイルの中身（SHA-256 で重複を除く） |
 | `file_versions` | ファイルごとの種類の、パスと中身の版 |
+| `gemini_source_versions` | Gemini CLI と Antigravity App の各入力について、最後に取り込めた版と会話 ID、表示に使う版を選ぶための情報 |
 | `runs` | 実行ごとの開始・終了の時刻、件数、失敗（JSON の配列） |
 | `record_texts` | 会話の本文の全文検索（FTS5、`trigram`）。`rowid` は `records.rowid` |
 | `session_summaries` | セッションの要約（提供元、セッションID、`cwd`、タイトル、最初と最後の時刻、メッセージの数） |
@@ -111,7 +140,7 @@ ai-chat-logs の現行の仕様をまとめる。
 | `copied_records`（ビュー） | 別のファイルに写された、同じ提供元・セッション・`uuid` のレコードのうち、2つ目以降のもの |
 | `session_messages`（ビュー） | セッションのメッセージ（写しを除く。写しの規則は `copied_records` と同じものを、索引で覆えるように直接書く。[ADR 0017](adr/0017-faster-message-numbers-for-search-hits.md)） |
 | `session_summary_source`（ビュー） | 要約の作り方 |
-| `messages`（ビュー） | 会話のメッセージ。`claude-code/transcript`、`claude-cowork/transcript`、`claude-ai/conversation`、`codex/conversation` の `user` と `assistant` のレコード（提供元、セッションID、`uuid`、親の `uuid`、時刻、役割、モデル、サイドチェーンか、`cwd`、内容、元のパス） |
+| `messages`（ビュー） | 会話のメッセージ。`claude-code/transcript`、`claude-cowork/transcript`、`claude-ai/conversation`、`codex/conversation`、`gemini-cli/session`、`antigravity/transcript` の `user` と `assistant` のレコード（提供元、セッションID、`uuid`、親の `uuid`、時刻、役割、モデル、サイドチェーンか、`cwd`、内容、元のパス） |
 
 - `records` の索引：`(session_id, timestamp)`、`(session_id, type, timestamp, uuid, source_id, line_no)`、`(uuid, session_id, source_id, line_no)`。後ろの2つで、セッションのメッセージの選び出しと写しの判定を、`records` の本体を読まずに行う（`type` と `uuid` は `raw` の後ろの列で、読むと `raw` のオーバーフローのページをたどるため。[ADR 0017](adr/0017-faster-message-numbers-for-search-hits.md)）。
 
@@ -199,7 +228,7 @@ ai-chat-logs の現行の仕様をまとめる。
 
 [ADR 0032](adr/0032-codex-import-ui-and-provider-labels.md)
 
-- 一覧、検索結果、ヘッダーの表示名は Claude Code、claude.ai、Cowork、Codex。未知の提供元は内部識別子を表示する。タイトルは書き換えない。
+- 一覧、検索結果、ヘッダーの表示名は Claude Code、claude.ai、Cowork、Codex、Gemini CLI、Antigravity App。未知の提供元は内部識別子を表示する。タイトルは書き換えない。
 - Codex の選択肢は作業ディレクトリ単位。`cwd_missing` が真なら値なしの会話だけを選ぶ。偽または省略は従来どおりで、非 NULL の `cwd`と同時に真を指定した場合は入力エラーにする。
 - 取り込みはGUI 全体で同時に1件だけ。画面切り替え後も排他を維持する。環境の検査だけでは入力、設定、DBを変更しない。
 - 会話の代表の保存先は、`codex/rollout` の取り込み済みのバイト数の最も大きいもの、同じなら保存先の名前の辞書順で最小のもので、その名前を「代表スナップショットのハッシュ」として記録する。保存先に行が追記されて取り込まれたときも、代表と項目の情報を作りなおす（[ADR 0037](adr/0037-codex-session-presentation.md)、[ADR 0041](adr/0041-append-codex-snapshots-instead-of-copying.md)）。
@@ -288,9 +317,9 @@ ai-chat-logs の現行の仕様をまとめる。
 
 [ADR 0008](adr/0008-install-compiled-commands.md)
 
-- `bin/install [<インストール先>]`（既定は `~/.local/bin`）。`claude-log-sources`、`chat-log-import`、`claude-ai-export-convert`、`claude-ai-export-scan`、`codex-log-convert`、`codex-log-sources`、`codex-store-dedupe`、`chat-log` を `bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig` で実行ファイルにし、`ai-chat-logs-sync` を写す。置いたファイルのパスを1行ずつ標準出力に書く。一時ファイルから名前を変えて置きかえる。
+- `bin/install [<インストール先>]`（既定は `~/.local/bin`）。`claude-log-sources`、`chat-log-import`、`claude-ai-export-convert`、`claude-ai-export-scan`、`codex-log-convert`、`codex-log-sources`、`codex-store-dedupe`、`gemini-log-sources`、`chat-log` を `bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig` で実行ファイルにし、`ai-chat-logs-sync` を写す。置いたファイルのパスを1行ずつ標準出力に書く。一時ファイルから名前を変えて置きかえる。
 - リポジトリの絶対パスを `--define AI_CHAT_LOGS_REPO_AT_BUILD=...` で埋めこむ（環境変数 `AI_CHAT_LOGS_REPO_AT_BUILD` で変えられる）。実行ファイルの `.env` の既定の場所は、埋めこんだリポジトリの `.env`。
-- `ai-chat-logs-sync`：同じディレクトリの `claude-ai-export-scan` と `codex-log-convert` を実行してから、`claude-log-sources` と `codex-log-sources` の全出力を受けて `chat-log-import --mark-missing` に渡す。引数は `chat-log-import` に渡す。スキャンや変換が失敗しても続け、最後に終了コード1を返す。
+- `ai-chat-logs-sync`：同じディレクトリの `claude-ai-export-scan` と `codex-log-convert` を実行してから、`claude-log-sources`、`codex-log-sources`、`gemini-log-sources` の全出力を受けて `chat-log-import --mark-missing` に渡す。引数は `chat-log-import` に渡す。スキャンや変換が失敗しても続け、最後に終了コード1を返す。
 
 ## ADR の保護
 
