@@ -1,6 +1,6 @@
 # ADR 0049: Gemini CLI と Antigravity App の会話を取り込む
 
-Status: proposed
+Status: accepted-pending
 
 ## 文脈
 
